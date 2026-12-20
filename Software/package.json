@@ -1,0 +1,32 @@
+{
+  "name": "whatsapp-agent-bridge",
+  "version": "1.0.0",
+  "description": "Local on-demand HTTP & CLI bridge connecting WhatsApp Web to any AI coding/assistant agent via an agent-agnostic Skill.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "cli": "node cli.js",
+    "check": "node --check server.js && node --check cli.js"
+  },
+  "keywords": [
+    "whatsapp",
+    "whatsapp-web",
+    "bridge",
+    "ai-agent",
+    "agent-skill",
+    "cli",
+    "local-first"
+  ],
+  "author": "João Victor Dutra (JVSDutra)",
+  "license": "MIT",
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "express": "^4.22.3",
+    "mime-types": "^2.1.35",
+    "qrcode-terminal": "^0.12.0",
+    "whatsapp-web.js": "^1.26.0"
+  }
+}

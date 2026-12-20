@@ -1,0 +1,32 @@
+# Dependências Node.js
+node_modules/
+
+# Sessão autenticada, cache e token local do Bridge (NUNCA versionar!)
+.wwebjs_auth/
+.wwebjs_cache/
+.bridge_token
+
+# Configurações locais e variáveis de ambiente
+.env
+.env.local
+.env.*.local
+
+# Dados pessoais de contatos e árvore de relações (NUNCA versionar!)
+contacts_classification.json
+Skill/contacts_classification.json
+
+# Logs, backups e exportações locais
+*.log
+*.bak
+*.bak-*
+historico_mensagens.txt
+downloads/
+backups/
+tmp/
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

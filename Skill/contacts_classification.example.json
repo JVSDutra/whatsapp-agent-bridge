@@ -1,0 +1,103 @@
+{
+  "_schema_version": "1.0.0",
+  "_aviso": "ARQUIVO DE EXEMPLO COM DADOS FICTÍCIOS. Copie para contacts_classification.json e personalize localmente. NUNCA envie contacts_classification.json para o Git.",
+  "arvore_relacoes": {
+    "nucleos": [
+      {
+        "id": "empresa_alfa",
+        "nome": "Startup Alfa (Exemplo)",
+        "descricao": "Equipe principal de produto e pesquisa",
+        "grupos_whatsapp": ["Startup Alfa - Geral", "Projeto Sensor X"],
+        "hierarquia": [
+          "Direção (Sócios) -> Coordenação -> Equipe Técnica / Bolsistas"
+        ]
+      },
+      {
+        "id": "parceiros_externos",
+        "nome": "Parceiros Acadêmicos e Institucionais",
+        "descricao": "Universidades, fomento e fornecedores",
+        "grupos_whatsapp": ["Parceria Lab Y"]
+      },
+      {
+        "id": "pessoal",
+        "nome": "Família e Amigos",
+        "descricao": "Círculo pessoal fora do trabalho",
+        "grupos_whatsapp": ["Família Silva"]
+      }
+    ]
+  },
+  "contatos": {
+    "Ana Silva": {
+      "apelidos": ["Ana", "Aninha"],
+      "categorias": ["socio", "colega_trabalho"],
+      "nucleo": "empresa_alfa",
+      "relacao": "Cofundadora e sócia",
+      "organizacao": "Startup Alfa",
+      "projetos": ["Produto Principal", "Editais"],
+      "status": "ativo",
+      "email": "ana.silva@exemplo.com",
+      "emails": ["ana.silva@exemplo.com"],
+      "tom_padrao": "direto_colaborativo",
+      "tons_contextuais": {
+        "trabalho": "Objetivo, parceiro, focado em decisões e prazos",
+        "informal": "Leve e descontraído"
+      },
+      "autonomia": "confirmar_sempre",
+      "observacoes": "Alinhamentos estratégicos e revisão de propostas."
+    },
+    "Carlos Mendes": {
+      "apelidos": ["Carlão"],
+      "categorias": ["bolsista", "orientando_tutorado"],
+      "nucleo": "empresa_alfa",
+      "relacao": "Bolsista orientado no projeto Sensor X",
+      "reporta_a": "Ana Silva",
+      "organizacao": "Startup Alfa",
+      "projetos": ["Projeto Sensor X"],
+      "status": "ativo",
+      "email": "carlos.mendes@exemplo.com",
+      "emails": ["carlos.mendes@exemplo.com"],
+      "tom_padrao": "didatico_motivador",
+      "tons_contextuais": {
+        "orientacao": "Didático, claro, paciente e motivador",
+        "cobranca_prazo": "Firme, educado, sem gírias e focado em desbloqueio"
+      },
+      "autonomia": "confirmar_sempre",
+      "observacoes": "Reunião semanal às quartas-feiras."
+    },
+    "Profa. Beatriz Costa": {
+      "apelidos": ["Bia", "Profa. Beatriz"],
+      "categorias": ["professor_parceiro", "parceiro_institucional"],
+      "nucleo": "parceiros_externos",
+      "relacao": "Pesquisadora parceira",
+      "organizacao": "Universidade Exemplo - Lab Y",
+      "projetos": ["Projeto Sensor X"],
+      "status": "ativo",
+      "email": "beatriz.costa@universidade.exemplo.br",
+      "emails": ["beatriz.costa@universidade.exemplo.br"],
+      "tom_padrao": "formal_respeitoso",
+      "tons_contextuais": {
+        "institucional": "Cordial, formal, objetivo e agradecido"
+      },
+      "autonomia": "confirmar_sempre",
+      "observacoes": "Preferência por mensagens curtas no WhatsApp e documentos por e-mail."
+    },
+    "Lucas Pereira": {
+      "apelidos": ["Lucão"],
+      "categorias": ["amigo_proximo"],
+      "nucleo": "pessoal",
+      "relacao": "Amigo de longa data",
+      "status": "ativo",
+      "tom_padrao": "informal_descontraido",
+      "tons_contextuais": {
+        "amizade": "Descontraído, empático, informal e bem-humorado"
+      },
+      "autonomia": "confirmar_sempre"
+    },
+    "Notificações Banco Exemplo": {
+      "categorias": ["comercial_spam"],
+      "status": "ativo",
+      "ignorar_no_resumo": true,
+      "autonomia": "nunca_responder"
+    }
+  }
+}
