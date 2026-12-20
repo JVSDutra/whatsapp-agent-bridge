@@ -28,16 +28,17 @@ A porta padrão é `http://127.0.0.1:8999` (configurável em `Software/.env`). A
 
 ---
 
-## 2. Verificar ou Iniciar a Ponte
+## 2. Ciclo de Vida da Ponte (Verificar, Abrir em Segundo Plano e Fechar)
 
 Antes de qualquer consulta, execute `status`:
 
-- **Se `"ready": true`:** a ponte está conectada e pronta.
+- **Se `"ready": true`:** a ponte já está conectada e pronta.
 - **Se retornar `ECONNREFUSED`:**
   - Verifique primeiro se existe a pasta `.wwebjs_auth/` dentro de `Software/`.
-  - **Se `.wwebjs_auth/` NÃO existir:** **não** inicie em segundo plano (o QR Code ficaria invisível). Peça ao usuário para abrir `Software/start.bat` (Windows) ou `./Software/start.sh` (Linux/macOS) em um terminal visível e escanear o QR Code.
-  - **Se `.wwebjs_auth/` já existir:** pode iniciar `node server.js` em segundo plano dentro de `Software/` e confirmar `ready: true`.
+  - **Se `.wwebjs_auth/` NÃO existir (1º pareamento):** **não** inicie em segundo plano (o QR Code ficaria invisível). Peça ao usuário para abrir `Software/start.bat` (Windows) ou `./Software/start.sh` (Linux/macOS) em um terminal visível e escanear o QR Code.
+  - **Se `.wwebjs_auth/` já existir:** inicie `node server.js` em segundo plano dentro de `Software/` (sem precisar abrir janela de terminal visível), aguarde `/status` responder `"ready": true` e execute a tarefa.
 - **Se `"hasQr": true`:** peça ao usuário para escanear o QR Code exibido no terminal do servidor em **WhatsApp > Aparelhos conectados**.
+- **Ao terminar de usar (opcional):** se o agente iniciou o servidor sob demanda apenas para a tarefa atual e o usuário preferir não manter o Chromium aberto em memória, encerre o processo com `SIGINT`/`SIGTERM` (o servidor faz desligamento limpo sem corromper `.wwebjs_auth/`).
 
 ---
 
