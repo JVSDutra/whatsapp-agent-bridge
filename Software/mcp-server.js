@@ -343,7 +343,7 @@ rl.on('line', async (line) => {
                     capabilities: { tools: {} },
                     serverInfo: {
                         name: 'whatsapp-agent-bridge',
-                        version: '2.0.0'
+                        version: '2.0.1'
                     }
                 }
             });

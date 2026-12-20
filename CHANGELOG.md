@@ -5,6 +5,15 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ---
 
+## [2.0.1] - 2026-12-20 — Correções de Produção Pós-Teste Real
+
+### Corrigido
+- **Detecção confiável de grupos (`isGroup`):** `obterChatsSafe()` agora considera também o sufixo `@g.us` do WID, corrigindo casos em que o WhatsApp Web retorna `c.isGroup` indefinido.
+- **Resumo/leitura sem miniaturas base64:** mensagens de mídia sem legenda (`image`, `video`, `sticker` etc.) agora exibem `[Mídia: <tipo>]` em vez do JPEG/WebP base64 cru de `m.body`, reduzindo drasticamente o tamanho do JSON em `/messages` e `/daily-summary`.
+- **Compatibilidade de `ENFORCE_ALLOWLIST`:** `checkSendPolicy()` agora lê UTF-8 com ou sem BOM e aceita tanto o esquema objeto (`{ contatos: { Nome: {...} } }`) quanto arrays legados (`[ { name/nome, id/chat_id, ... } ]`), mantendo prioridade absoluta para `chat_id`/`id` exato e bloqueio em ambiguidade ou `nunca_responder`.
+
+---
+
 ## [2.0.0] - 2026-12-20 — MCP Opcional, Novas Ações, Allowlist no Servidor e Rotinas
 
 ### Adicionado

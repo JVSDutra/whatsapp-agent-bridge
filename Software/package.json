@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-agent-bridge",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Local on-demand HTTP, CLI & optional MCP bridge connecting WhatsApp Web to any AI agent via an agent-agnostic Skill.",
   "main": "server.js",
   "engines": {

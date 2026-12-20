@@ -354,34 +354,60 @@ function checkSendPolicy(chatName, chatId) {
 
     let catalog;
     try {
-        catalog = JSON.parse(fs.readFileSync(CONTACTS_FILE, 'utf-8'));
+        catalog = JSON.parse(fs.readFileSync(CONTACTS_FILE, 'utf-8').replace(/^\uFEFF/, ''));
     } catch (err) {
         return { allowed: false, error: `Falha ao ler CONTACTS_FILE: ${err.message}` };
     }
 
-    const contatos = catalog && catalog.contatos && typeof catalog.contatos === 'object' ? catalog.contatos : {};
-    const targetLower = String(chatName || '').toLowerCase();
-
-    // 1. Prioridade absoluta: correspondência exata por chat_id
-    const idMatches = [];
-    for (const entry of Object.values(contatos)) {
-        if (entry && typeof entry === 'object' && entry.chat_id && entry.chat_id === chatId) {
-            idMatches.push(entry);
+    // Normaliza entradas: suporta objeto { contatos: { Nome: {...} } } e array legado [ { name/nome, id/chat_id, ... } ]
+    const normalizedEntries = [];
+    if (Array.isArray(catalog)) {
+        for (const entry of catalog) {
+            if (!entry || typeof entry !== 'object') continue;
+            const entryId = entry.chat_id || entry.id || null;
+            const names = [entry.nome, entry.name, ...(Array.isArray(entry.apelidos) ? entry.apelidos : [])]
+                .filter((v) => typeof v === 'string' && v.trim())
+                .map((v) => v.trim().toLowerCase());
+            normalizedEntries.push({
+                names,
+                chatId: entryId ? String(entryId) : null,
+                autonomia: entry.autonomia,
+                raw: entry
+            });
         }
+    } else if (catalog && typeof catalog === 'object' && catalog.contatos && typeof catalog.contatos === 'object') {
+        for (const [key, entry] of Object.entries(catalog.contatos)) {
+            if (!entry || typeof entry !== 'object') continue;
+            const entryId = entry.chat_id || entry.id || null;
+            const names = [key, entry.nome, entry.name, ...(Array.isArray(entry.apelidos) ? entry.apelidos : [])]
+                .filter((v) => typeof v === 'string' && v.trim())
+                .map((v) => v.trim().toLowerCase());
+            normalizedEntries.push({
+                names,
+                chatId: entryId ? String(entryId) : null,
+                autonomia: entry.autonomia,
+                raw: entry
+            });
+        }
+    } else {
+        return {
+            allowed: false,
+            error: 'Formato inválido de CONTACTS_FILE: esperado array ou objeto com chave "contatos".'
+        };
     }
 
+    const targetLower = String(chatName || '').trim().toLowerCase();
+
+    // 1. Prioridade absoluta: correspondência exata por chat_id / id
+    const idMatches = normalizedEntries.filter((e) => e.chatId && e.chatId === chatId);
     let matchedEntries = idMatches;
 
-    // 2. Fallback por nome/apelido apenas para entradas SEM chat_id divergente
+    // 2. Fallback por nome/chave/apelido apenas para entradas SEM chat_id divergente
     if (matchedEntries.length === 0) {
-        for (const [key, entry] of Object.entries(contatos)) {
-            if (!entry || typeof entry !== 'object') continue;
-            if (entry.chat_id && entry.chat_id !== chatId) continue;
-            const aliases = Array.isArray(entry.apelidos) ? entry.apelidos : [];
-            if (key.toLowerCase() === targetLower || aliases.some((a) => String(a).toLowerCase() === targetLower)) {
-                matchedEntries.push(entry);
-            }
-        }
+        matchedEntries = normalizedEntries.filter((e) => {
+            if (e.chatId && e.chatId !== chatId) return false;
+            return e.names.includes(targetLower);
+        });
     }
 
     if (matchedEntries.length === 0) {
@@ -405,7 +431,7 @@ function checkSendPolicy(chatName, chatId) {
         };
     }
 
-    return { allowed: true, entry: matchedEntries[0] };
+    return { allowed: true, entry: matchedEntries[0].raw };
 }
 
 // Transcrição opcional segura (sem shell: true, usando pasta temporária isolada)
@@ -480,7 +506,7 @@ async function obterChatsSafe() {
                 id: widSerialized,
                 user: widUser,
                 name,
-                isGroup: Boolean(c.isGroup),
+                isGroup: Boolean(c.isGroup || (widSerialized && widSerialized.endsWith('@g.us'))),
                 unreadCount: c.unreadCount || 0,
                 timestamp: c.t || 0
             };
@@ -520,11 +546,20 @@ async function buscarMensagensChat(chatId, limit = 20) {
                 }
             }
 
+            const mediaTypes = new Set(['image', 'video', 'sticker', 'audio', 'ptt']);
+            const bodyStr = typeof m.body === 'string' ? m.body : '';
+            const looksLikeBase64Thumb =
+                bodyStr.length > 80 && (/^\/9j\//.test(bodyStr) || /^UklGR/.test(bodyStr) || /^iVBOR/.test(bodyStr));
+            const cleanBody =
+                mediaTypes.has(m.type) || looksLikeBase64Thumb
+                    ? (m.caption || `[Mídia: ${m.type}]`)
+                    : (bodyStr || m.caption || (m.type !== 'chat' ? `[Mídia: ${m.type}]` : ''));
+
             return {
                 id: m.id ? m.id._serialized : null,
                 fromMe: isMe,
                 author: authorName || 'Outro',
-                body: m.body || m.caption || (m.type !== 'chat' ? `[Mídia: ${m.type}]` : ''),
+                body: cleanBody,
                 type: m.type,
                 hasMedia: Boolean(
                     m.isMedia ||
