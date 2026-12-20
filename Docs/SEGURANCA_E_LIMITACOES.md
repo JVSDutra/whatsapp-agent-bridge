@@ -13,8 +13,11 @@ Conectar um agente de IA ao seu WhatsApp pessoal exige disciplina de segurança.
    - `/send-media` bloqueia a leitura de arquivos/pastas sensíveis (`.wwebjs_auth`, `.wwebjs_cache`, `.bridge_token`, `.env`, `contacts_classification.json`, `.ssh`, `.gnupg`).
    - Você pode restringir ainda mais leitura (`/send-media`) e escrita (`/download`) a diretórios específicos via `ALLOWED_BASE_DIRS` no `.env`.
    - `/download` sanitiza nomes de arquivo (incluindo nomes reservados do Windows), impede gravação em symlinks e evita sobrescrita silenciosa.
-5. **Recusa de destinatário ambíguo:** se `--to` casar com mais de um contato ou grupo em `/send-message` ou `/send-media`, o servidor retorna HTTP `409 Conflict` com a lista de candidatos para evitar envio à pessoa errada.
-6. **Zero downloads automáticos e `DEBUG=false` por padrão:** nada é baixado sem pedido explícito e stack traces ficam ocultos em uso normal.
+5. **Recusa de destinatário ambíguo:** se `--to` casar com mais de um contato ou grupo em rotas de escrita, o servidor retorna HTTP `409 Conflict` com a lista de candidatos para evitar ação na conversa errada.
+6. **Allowlist e Modo Rascunho opcionais no servidor (V2):**
+   - `ENFORCE_ALLOWLIST=true` + `CONTACTS_FILE` (ou `WHATSAPP_BRIDGE_CONTACTS`): o próprio `server.js` valida o catálogo (priorizando `chat_id` exato) e retorna `HTTP 403` para contatos fora da allowlist ou marcados com `autonomia: "nunca_responder"` em todas as 7 rotas de escrita.
+   - `SAFE_SEND_MODE=draft_only`: simula todas as 7 rotas de escrita (`dryRun: true`) sem disparar ações reais no WhatsApp — ideal para testar rotinas.
+7. **Zero downloads automáticos e `DEBUG=false` por padrão:** nada é baixado sem pedido explícito e stack traces ficam ocultos em uso normal.
 
 > [!NOTE]
 > **Sobre `--no-sandbox` no Puppeteer:** o Chromium headless é iniciado com `--no-sandbox` por compatibilidade em ambientes Linux/containers onde o sandbox do kernel pode estar desabilitado. Como o navegador acessa exclusivamente o WhatsApp Web oficial, o risco é reduzido, mas mantenha Node.js e Chromium atualizados.
@@ -24,7 +27,7 @@ Conectar um agente de IA ao seu WhatsApp pessoal exige disciplina de segurança.
 ## 2. Controles Aplicados pela Skill no Agente (`Skill/SKILL.md`)
 
 > [!IMPORTANT]
-> **Transparência arquitetural:** o servidor HTTP (`server.js`) **não** lê `contacts_classification.json` e **não** aplica confirmação humana, allowlist ou rate limit por conta própria. Essas travas são **convenções aplicadas pelo agente de IA** (ou pelo seu agendador externo) ao seguir a `SKILL.md`.
+> **Transparência arquitetural:** quando `ENFORCE_ALLOWLIST=true` e `SAFE_SEND_MODE=draft_only` estão ativos no `.env`, o próprio `server.js` impõe bloqueio de allowlist e modo simulação. Já a **confirmação humana interativa, tom de voz, limite de taxa e defesa contra prompt injection** são aplicadas pelo agente de IA ao seguir a `SKILL.md`.
 
 ### Defesa contra Prompt Injection via WhatsApp
 > [!CAUTION]

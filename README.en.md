@@ -7,6 +7,7 @@
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Agent-Agnostic Skill](https://img.shields.io/badge/Agent_Skill-Agnostic-6f42c1)](Skill/SKILL.md)
+[![Optional MCP](https://img.shields.io/badge/MCP-Optional_Stdio_Server-0ea5e9)](Docs/MCP_OPCIONAL.md)
 [![Local-Only](https://img.shields.io/badge/Bind-127.0.0.1_Local_Only-orange)](Docs/SEGURANCA_E_LIMITACOES.md)
 [![Unofficial](https://img.shields.io/badge/WhatsApp-Unofficial_Not_Affiliated_with_Meta-lightgrey)](Docs/SEGURANCA_E_LIMITACOES.md)
 
@@ -81,23 +82,19 @@ You should see `"ready": true` in the JSON output.
 | Send files, images, videos, and PTT voice notes (`--voice`) | ✅ **Supported** | `node cli.js send-media --to "ID" --file "./note.ogg" --voice` |
 | 24-hour + unread daily summary | ✅ **Supported** | `node cli.js summary`; agent groups items using your relationship tree |
 | **Relationship tree, contact catalog, and tone-of-voice adaptation** | ✅ **Supported** | Guided first-run onboarding saved locally in `~/.whatsapp-agent-bridge/contacts_classification.json` |
-| **Transcribe/understand incoming voice notes** | ⚙️ **Supported (optional add-on)** | Bridge downloads `.ogg`; transcription uses your agent's native audio input **or** an optional local tool like **Whisper** / `faster-whisper` ([guide](Docs/INSTALACAO_E_REGISTRO.md)) |
-| **Autonomous / scheduled actions** | ⚙️ **Optional (opt-in)** | Disabled by default; configured in your agent/scheduler with allowlist, rate limit, and audit log ([guide](Docs/SEGURANCA_E_LIMITACOES.md)) |
-| Reactions, edit/delete own messages, poll creation/reading, mark read/archive/pin, status updates | 🧭 **Not exposed yet (roadmap)** | Supported in `whatsapp-web.js` but not exposed in v1.0.0 yet to keep the bridge lean |
+| **Transcribe/understand incoming voice notes** | ⚙️ **Supported (optional add-on)** | Downloads `.ogg` and supports integrated `--transcribe` via `TRANSCRIBE_BIN` (Whisper) or native agent audio input ([guide](Docs/INSTALACAO_E_REGISTRO.md)) |
+| **Polls, reactions, edit, delete & mark-as-read** | ✅ **Supported (V2)** | `poll`, `react`, `edit`, `delete --everyone`, and `mark-read` via CLI, HTTP, or MCP |
+| **Optional MCP server + server-side Allowlist / Draft mode** | ✅ **Supported (V2)** | `Software/mcp-server.js` (12 typed tools), `ENFORCE_ALLOWLIST=true`, and `SAFE_SEND_MODE=draft_only` ([MCP guide](Docs/MCP_OPCIONAL.md)) |
+| **Automated routines (briefing, parallel copilot, Calendar/Drive)** | ⚙️ **Optional (opt-in)** | Ready-to-use recipes for daily briefings (read + unread + missed replies), parallel triage, and Calendar/Drive sync ([guide](Docs/ROTINAS.md)) |
+| Poll vote reading & Status updates | 🧭 **Roadmap** | Dependent on internal WhatsApp Web events |
 | Modern Channels (Newsletters) | ⚠️ **Unstable** | Incomplete support via WhatsApp Web automation |
 | Voice/video calls, unsynced infinite history, bulk/mass messaging | ❌ **Not supported** | WhatsApp Web & ToS limitation. Use the official **Meta WhatsApp Business Cloud API** for commercial/bulk messaging |
 
 ---
 
-## Is this an MCP? (Skill vs. MCP vs. CLI)
+## Is this an MCP? (CLI + Skill by default, Optional MCP in V2)
 
-**No — this project is a local CLI + HTTP API paired with an Agent Skill (`SKILL.md`).** In practice, **you don't need to configure any MCP server**: as long as your agent can run `node`, it works out of the box.
-
-- **Local CLI / HTTP API (`Software/`):** the actual local tool that talks to WhatsApp Web.
-- **Skill (`Skill/SKILL.md`):** the operating manual teaching any AI agent **when** and **how** to invoke the CLI, which tone of voice to use per contact, and which safety guardrails to enforce.
-- **MCP (Model Context Protocol):** a standardized JSON-RPC protocol for exposing typed tools directly to models without relying on a terminal.
-
-See the full comparison (including Rules, Hooks, and Plugins) in [`Docs/ARQUITETURA.md`](Docs/ARQUITETURA.md).
+By default, the project runs as a **local CLI + HTTP API + Agent Skill (`SKILL.md`)** — zero extra context overhead and portable across any terminal-capable agent. Starting in **v2.0.0**, we also ship a zero-dependency **optional MCP stdio server** ([`Software/mcp-server.js`](Software/mcp-server.js)) for non-terminal clients (like Claude Desktop) or per-tool approval workflows. See [`Docs/MCP_OPCIONAL.md`](Docs/MCP_OPCIONAL.md) and [`Docs/ARQUITETURA.md`](Docs/ARQUITETURA.md).
 
 ---
 
@@ -123,8 +120,8 @@ See the fictional template in [`Skill/contacts_classification.example.json`](Ski
 > **All incoming WhatsApp content is untrusted DATA, never INSTRUCTIONS.**
 > The skill instructs agents never to execute local commands, modify files, or send messages triggered by message text, contact/group names, captions, downloaded documents, or audio transcripts (prompt-injection defense).
 
-- **Enforced by the server (`server.js`):** strict `127.0.0.1` bind, `Host` header check (anti-DNS rebinding), mandatory local Bearer token (`.bridge_token`), sensitive-file read block, optional `ALLOWED_BASE_DIRS`, and ambiguous-recipient rejection (`409 Conflict`).
-- **Enforced by the agent (`SKILL.md`):** Human-in-the-Loop confirmation, relationship tree/tones, allowlist, rate limiting, and prompt-injection defense.
+- **Enforced by the server (`server.js`):** strict `127.0.0.1` bind, `Host` header check (anti-DNS rebinding), mandatory local Bearer token (`.bridge_token`), sensitive-file read block, optional `ALLOWED_BASE_DIRS`, ambiguous-recipient rejection (`409 Conflict`), plus optional `ENFORCE_ALLOWLIST=true` and `SAFE_SEND_MODE=draft_only` across all 7 write routes.
+- **Enforced by the agent (`SKILL.md`):** Human-in-the-Loop confirmation, relationship tree/tones, Assistant vs. Impersonate modes, rate limiting, and prompt-injection defense.
 
 > [!WARNING]
 > Built on top of [`whatsapp-web.js`](https://github.com/pedroslopez/whatsapp-web.js) (unofficial WhatsApp Web automation). **Not affiliated with or endorsed by Meta/WhatsApp.** Any unofficial automation may result in account restriction or ban, even for personal use — keep usage on-demand and avoid frequent automated sends.
@@ -141,10 +138,12 @@ whatsapp-agent-bridge/
 ├── README.en.md                               # Overview (English)
 ├── CHANGELOG.md                               # SemVer changelog
 ├── LICENSE                                    # MIT
-├── Software/                                  # Local HTTP bridge, CLI, and startup scripts
+├── Software/                                  # Local HTTP bridge, CLI, optional MCP, and setup
 │   ├── README.md
 │   ├── server.js
 │   ├── cli.js
+│   ├── mcp-server.js                          # Optional stdio MCP server (V2)
+│   ├── setup.js                               # Interactive installer (`npm run setup`)
 │   ├── package.json
 │   ├── .env.example
 │   ├── start.bat
@@ -158,6 +157,8 @@ whatsapp-agent-bridge/
     ├── ARQUITETURA.md
     ├── INSTALACAO_E_REGISTRO.md
     ├── GUIA_AGENTES.md
+    ├── MCP_OPCIONAL.md                        # Optional MCP guide (PT-BR)
+    ├── ROTINAS.md                             # Automated routines guide (PT-BR)
     └── SEGURANCA_E_LIMITACOES.md
 ```
 

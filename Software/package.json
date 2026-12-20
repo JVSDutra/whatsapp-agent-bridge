@@ -1,7 +1,7 @@
 {
   "name": "whatsapp-agent-bridge",
-  "version": "1.0.0",
-  "description": "Local on-demand HTTP & CLI bridge connecting WhatsApp Web to any AI coding/assistant agent via an agent-agnostic Skill.",
+  "version": "2.0.0",
+  "description": "Local on-demand HTTP, CLI & optional MCP bridge connecting WhatsApp Web to any AI agent via an agent-agnostic Skill.",
   "main": "server.js",
   "engines": {
     "node": ">=20.0.0"
@@ -9,7 +9,9 @@
   "scripts": {
     "start": "node server.js",
     "cli": "node cli.js",
-    "check": "node --check server.js && node --check cli.js"
+    "mcp": "node mcp-server.js",
+    "setup": "node setup.js",
+    "check": "node --check server.js && node --check cli.js && node --check mcp-server.js && node --check setup.js"
   },
   "keywords": [
     "whatsapp",
@@ -17,6 +19,7 @@
     "bridge",
     "ai-agent",
     "agent-skill",
+    "mcp",
     "cli",
     "local-first"
   ],

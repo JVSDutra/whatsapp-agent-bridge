@@ -1,6 +1,8 @@
 const crypto = require('crypto');
+const { execFile } = require('child_process');
+const os = require('os');
 const express = require('express');
-const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
+const { Client, LocalAuth, MessageMedia, Poll } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const fs = require('fs');
 const path = require('path');
@@ -38,6 +40,19 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 
 const DEBUG = process.env.DEBUG === 'true';
 const CHROME_EXECUTABLE_PATH = (process.env.CHROME_EXECUTABLE_PATH || '').trim();
+const SAFE_SEND_MODE = (process.env.SAFE_SEND_MODE || 'live').trim().toLowerCase();
+if (SAFE_SEND_MODE !== 'live' && SAFE_SEND_MODE !== 'draft_only') {
+    console.error(chalk.red(`[ERRO] SAFE_SEND_MODE inválido: "${process.env.SAFE_SEND_MODE}". Use "live" ou "draft_only".`));
+    process.exit(1);
+}
+const ENFORCE_ALLOWLIST = process.env.ENFORCE_ALLOWLIST === 'true';
+const CONTACTS_FILE = (
+    process.env.CONTACTS_FILE ||
+    process.env.WHATSAPP_BRIDGE_CONTACTS ||
+    path.join(os.homedir(), '.whatsapp-agent-bridge', 'contacts_classification.json')
+).trim();
+const TRANSCRIBE_BIN = (process.env.TRANSCRIBE_BIN || '').trim();
+const TRANSCRIBE_ARGS = (process.env.TRANSCRIBE_ARGS || '').trim();
 const TOKEN_FILE = path.join(__dirname, '.bridge_token');
 
 // Carrega ou gera token local de autenticação (Bearer)
@@ -326,6 +341,129 @@ function formatError(err) {
     return payload;
 }
 
+// Verifica política de envio/mutação no servidor (ENFORCE_ALLOWLIST + CONTACTS_FILE)
+function checkSendPolicy(chatName, chatId) {
+    if (!ENFORCE_ALLOWLIST) return { allowed: true };
+
+    if (!CONTACTS_FILE || !fs.existsSync(CONTACTS_FILE)) {
+        return {
+            allowed: false,
+            error: `ENFORCE_ALLOWLIST ativo, mas CONTACTS_FILE não encontrado (${CONTACTS_FILE}).`
+        };
+    }
+
+    let catalog;
+    try {
+        catalog = JSON.parse(fs.readFileSync(CONTACTS_FILE, 'utf-8'));
+    } catch (err) {
+        return { allowed: false, error: `Falha ao ler CONTACTS_FILE: ${err.message}` };
+    }
+
+    const contatos = catalog && catalog.contatos && typeof catalog.contatos === 'object' ? catalog.contatos : {};
+    const targetLower = String(chatName || '').toLowerCase();
+
+    // 1. Prioridade absoluta: correspondência exata por chat_id
+    const idMatches = [];
+    for (const entry of Object.values(contatos)) {
+        if (entry && typeof entry === 'object' && entry.chat_id && entry.chat_id === chatId) {
+            idMatches.push(entry);
+        }
+    }
+
+    let matchedEntries = idMatches;
+
+    // 2. Fallback por nome/apelido apenas para entradas SEM chat_id divergente
+    if (matchedEntries.length === 0) {
+        for (const [key, entry] of Object.entries(contatos)) {
+            if (!entry || typeof entry !== 'object') continue;
+            if (entry.chat_id && entry.chat_id !== chatId) continue;
+            const aliases = Array.isArray(entry.apelidos) ? entry.apelidos : [];
+            if (key.toLowerCase() === targetLower || aliases.some((a) => String(a).toLowerCase() === targetLower)) {
+                matchedEntries.push(entry);
+            }
+        }
+    }
+
+    if (matchedEntries.length === 0) {
+        return {
+            allowed: false,
+            error: `Ação bloqueada por ENFORCE_ALLOWLIST: "${chatName}" (${chatId}) não está cadastrado em CONTACTS_FILE.`
+        };
+    }
+
+    if (matchedEntries.some((e) => e.autonomia === 'nunca_responder')) {
+        return {
+            allowed: false,
+            error: `Ação bloqueada por política do contato "${chatName}" (autonomia: nunca_responder).`
+        };
+    }
+
+    if (matchedEntries.length > 1) {
+        return {
+            allowed: false,
+            error: `Ação bloqueada por entradas ambíguas em CONTACTS_FILE para "${chatName}". Cadastre o campo "chat_id" exato.`
+        };
+    }
+
+    return { allowed: true, entry: matchedEntries[0] };
+}
+
+// Transcrição opcional segura (sem shell: true, usando pasta temporária isolada)
+function transcribeAudioFile(audioPath) {
+    return new Promise((resolve) => {
+        if (!TRANSCRIBE_BIN) {
+            return resolve({ skipped: true, reason: 'TRANSCRIBE_BIN não configurado no .env.' });
+        }
+
+        let tempDir = null;
+        try {
+            tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wab-transcribe-'));
+        } catch (err) {
+            return resolve({ ok: false, error: `Falha ao criar pasta temporária: ${err.message}` });
+        }
+
+        const cleanup = () => {
+            if (tempDir) {
+                try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch (e) {}
+            }
+        };
+
+        const args = (TRANSCRIBE_ARGS || '{file}')
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((token) => token.replaceAll('{file}', audioPath).replaceAll('{dir}', tempDir));
+
+        execFile(TRANSCRIBE_BIN, args, { timeout: 120000, windowsHide: true }, (err, stdout, stderr) => {
+            if (err) {
+                cleanup();
+                return resolve({ ok: false, error: err.message, stderr: (stderr || '').slice(0, 300) });
+            }
+
+            try {
+                const expectedTxt = path.join(tempDir, path.basename(audioPath, path.extname(audioPath)) + '.txt');
+                if (fs.existsSync(expectedTxt) && !fs.lstatSync(expectedTxt).isSymbolicLink()) {
+                    const txt = fs.readFileSync(expectedTxt, 'utf-8').trim();
+                    cleanup();
+                    return resolve({ ok: true, text: txt });
+                }
+                cleanup();
+                return resolve({ ok: true, text: (stdout || '').trim() });
+            } catch (readErr) {
+                cleanup();
+                return resolve({ ok: false, error: `Falha ao ler transcrição: ${readErr.message}` });
+            }
+        });
+    });
+}
+
+// Localiza uma mensagem específica em um chat pelo ID serializado
+async function encontrarMensagem(chatId, messageId, limit = 100) {
+    const chat = await client.getChatById(chatId).catch(() => null);
+    if (!chat || typeof chat.fetchMessages !== 'function') return null;
+    const msgs = await chat.fetchMessages({ limit });
+    return msgs.find((m) => m.id && m.id._serialized === messageId) || null;
+}
+
 // Obter lista segura de chats direto do modelo interno do WhatsApp Web
 async function obterChatsSafe() {
     return await client.pupPage.evaluate(() => {
@@ -452,12 +590,9 @@ async function encontrarChat(identificador, { strictForSend = false } = {}) {
         };
     }
 
-    // 3. Match parcial por substring
+    // 3. Match parcial por substring (única correspondência aceita; múltiplas retornam 409 no modo estrito)
     const partial = chats.filter((c) => c.name && c.name.toLowerCase().includes(busca));
-    if (partial.length === 1 && !strictForSend) {
-        return wrap(partial[0]);
-    }
-    if (partial.length === 1 && strictForSend) {
+    if (partial.length === 1) {
         return wrap(partial[0]);
     }
     if (partial.length > 1) {
@@ -594,7 +729,8 @@ app.post('/download', async (req, res) => {
             limit: rawLimit = 50,
             messageIds = null,
             includeText = true,
-            search = null
+            search = null,
+            transcribe = false
         } = req.body;
 
         if (typeof chatQuery !== 'string' || !chatQuery.trim()) {
@@ -814,14 +950,18 @@ app.post('/download', async (req, res) => {
 
                     writeFileNoSymlink(caminhoCompleto, Buffer.from(item.mediaData.data, 'base64'));
 
-                    arquivosBaixados.push({
+                    const fileEntry = {
                         filename: finalName,
                         type: categoria,
                         mimetype: item.mimetype,
                         path: caminhoCompleto,
                         messageId: item.id,
                         date: dataStr
-                    });
+                    };
+                    if (transcribe === true && categoria === 'audio') {
+                        fileEntry.transcription = await transcribeAudioFile(caminhoCompleto);
+                    }
+                    arquivosBaixados.push(fileEntry);
 
                     linhasTexto.push(`[${dataStr}] [${remetente}] [ARQUIVO BAIXADO]: ${finalName}`);
                 }
@@ -893,14 +1033,18 @@ app.post('/download', async (req, res) => {
 
                             writeFileNoSymlink(caminhoCompleto, Buffer.from(media.data, 'base64'));
 
-                            arquivosBaixados.push({
+                            const fileEntry = {
                                 filename: finalName,
                                 type: categoria,
                                 mimetype: media.mimetype,
                                 path: caminhoCompleto,
                                 messageId: msg.id._serialized,
                                 date: dataStr
-                            });
+                            };
+                            if (transcribe === true && categoria === 'audio') {
+                                fileEntry.transcription = await transcribeAudioFile(caminhoCompleto);
+                            }
+                            arquivosBaixados.push(fileEntry);
 
                             linhasTexto.push(`[${dataStr}] [${remetente}] [ARQUIVO BAIXADO]: ${finalName}`);
                         }
@@ -955,6 +1099,23 @@ app.post('/send-message', async (req, res) => {
             return res.status(409).json({
                 error: `Destinatário "${to}" é ambíguo (${chat.candidates.length} correspondências). Use o ID exato do chat.`,
                 candidates: chat.candidates
+            });
+        }
+
+        const policy = checkSendPolicy(chat.name, chat.id._serialized);
+        if (!policy.allowed) {
+            return res.status(403).json({ error: policy.error });
+        }
+
+        if (SAFE_SEND_MODE === 'draft_only') {
+            return res.json({
+                success: true,
+                dryRun: true,
+                mode: 'draft_only',
+                chatName: chat.name,
+                chatId: chat.id._serialized,
+                text,
+                replyTo: replyTo || null
             });
         }
 
@@ -1017,6 +1178,24 @@ app.post('/send-media', async (req, res) => {
             });
         }
 
+        const policy = checkSendPolicy(chat.name, chat.id._serialized);
+        if (!policy.allowed) {
+            return res.status(403).json({ error: policy.error });
+        }
+
+        if (SAFE_SEND_MODE === 'draft_only') {
+            return res.json({
+                success: true,
+                dryRun: true,
+                mode: 'draft_only',
+                chatName: chat.name,
+                chatId: chat.id._serialized,
+                filePath: resolvedFile,
+                caption: caption || '',
+                asVoice: asVoice === true
+            });
+        }
+
         const media = MessageMedia.fromFilePath(resolvedFile);
         const options = {};
         if (caption) options.caption = caption;
@@ -1034,17 +1213,18 @@ app.post('/send-media', async (req, res) => {
     }
 });
 
-// 8. Resumo das últimas 24 horas e mensagens não lidas
+// 8. Resumo das últimas N horas (padrão 24h, máx 168h) e mensagens não lidas
 app.get('/daily-summary', async (req, res) => {
     if (!isReady) return res.status(503).json({ error: 'WhatsApp ainda não está pronto.' });
 
     try {
+        const hours = clampLimit(req.query.hours, 24, 168);
         const agora = new Date();
         const agoraTs = Math.floor(agora.getTime() / 1000);
-        const inicio24h = agoraTs - 86400;
+        const inicioJanela = agoraTs - hours * 3600;
 
         const chats = await obterChatsSafe();
-        const chatsCandidatos = chats.filter((c) => c.timestamp >= inicio24h || c.unreadCount > 0);
+        const chatsCandidatos = chats.filter((c) => c.timestamp >= inicioJanela || c.unreadCount > 0);
         chatsCandidatos.sort((a, b) => b.timestamp - a.timestamp);
 
         const chatsAtivosHoje = [];
@@ -1054,16 +1234,17 @@ app.get('/daily-summary', async (req, res) => {
             const chat = chatsCandidatos[i];
             try {
                 const msgs = await buscarMensagensChat(chat.id, 25);
-                const msgs24h = msgs.filter((m) => m.timestamp >= inicio24h);
+                const msgsJanela = msgs.filter((m) => m.timestamp >= inicioJanela);
 
-                if (msgs24h.length > 0 || chat.unreadCount > 0) {
+                if (msgsJanela.length > 0 || chat.unreadCount > 0) {
                     chatsAtivosHoje.push({
                         id: chat.id,
                         name: chat.name || 'Sem Nome',
                         isGroup: chat.isGroup,
                         unreadCount: chat.unreadCount,
-                        totalMensagens24h: msgs24h.length,
-                        mensagens: (msgs24h.length > 0 ? msgs24h : msgs.slice(-5)).map((m) => ({
+                        totalMensagensJanela: msgsJanela.length,
+                        totalMensagens24h: msgsJanela.length,
+                        mensagens: (msgsJanela.length > 0 ? msgsJanela : msgs.slice(-5)).map((m) => ({
                             id: m.id,
                             fromMe: m.fromMe,
                             author: m.author,
@@ -1082,10 +1263,215 @@ app.get('/daily-summary', async (req, res) => {
 
         res.json({
             date: agora.toLocaleDateString('pt-BR'),
+            hours,
             timestamp: agoraTs,
             totalChatsComAtividade: chatsAtivosHoje.length,
             chats: chatsAtivosHoje
         });
+    } catch (err) {
+        res.status(500).json(formatError(err));
+    }
+});
+
+// 9. Criar e enviar enquete (Poll)
+app.post('/send-poll', async (req, res) => {
+    if (!isReady) return res.status(503).json({ error: 'WhatsApp ainda não está pronto.' });
+    if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({ error: 'Corpo JSON obrigatório.' });
+    }
+
+    try {
+        const { to, question, options: pollOptions, allowMultipleAnswers = false } = req.body;
+        if (typeof to !== 'string' || !to.trim() || typeof question !== 'string' || !question.trim()) {
+            return res.status(400).json({ error: 'Campos "to" e "question" (strings) são obrigatórios.' });
+        }
+        if (!Array.isArray(pollOptions) || pollOptions.length < 2 || pollOptions.length > 12 || pollOptions.some((o) => typeof o !== 'string' || !o.trim())) {
+            return res.status(400).json({ error: 'Campo "options" deve ser um array de 2 a 12 strings não vazias.' });
+        }
+        if (typeof allowMultipleAnswers !== 'boolean') {
+            return res.status(400).json({ error: 'Campo "allowMultipleAnswers" deve ser boolean.' });
+        }
+
+        const chat = await encontrarChat(to, { strictForSend: true });
+        if (!chat) return res.status(404).json({ error: `Destinatário "${to}" não encontrado.` });
+        if (chat.ambiguous) {
+            return res.status(409).json({
+                error: `Destinatário "${to}" é ambíguo (${chat.candidates.length} correspondências). Use o ID exato do chat.`,
+                candidates: chat.candidates
+            });
+        }
+
+        const policy = checkSendPolicy(chat.name, chat.id._serialized);
+        if (!policy.allowed) return res.status(403).json({ error: policy.error });
+
+        if (SAFE_SEND_MODE === 'draft_only') {
+            return res.json({
+                success: true,
+                dryRun: true,
+                mode: 'draft_only',
+                chatName: chat.name,
+                chatId: chat.id._serialized,
+                question,
+                options: pollOptions,
+                allowMultipleAnswers
+            });
+        }
+
+        const poll = new Poll(question, pollOptions, { allowMultipleAnswers });
+        const sentMsg = await client.sendMessage(chat.id._serialized, poll);
+        res.json({
+            success: true,
+            chatName: chat.name,
+            chatId: chat.id._serialized,
+            messageId: sentMsg && sentMsg.id ? sentMsg.id._serialized : 'sent'
+        });
+    } catch (err) {
+        res.status(500).json(formatError(err));
+    }
+});
+
+// 10. Reagir a uma mensagem com emoji
+app.post('/react', async (req, res) => {
+    if (!isReady) return res.status(503).json({ error: 'WhatsApp ainda não está pronto.' });
+    if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({ error: 'Corpo JSON obrigatório.' });
+    }
+
+    try {
+        const { chat: chatQuery, messageId, emoji } = req.body;
+        if (typeof chatQuery !== 'string' || !chatQuery.trim() || typeof messageId !== 'string' || !messageId.trim() || typeof emoji !== 'string') {
+            return res.status(400).json({ error: 'Campos "chat", "messageId" e "emoji" (strings) são obrigatórios.' });
+        }
+
+        const chat = await encontrarChat(chatQuery, { strictForSend: true });
+        if (!chat) return res.status(404).json({ error: `Chat "${chatQuery}" não encontrado.` });
+        if (chat.ambiguous) {
+            return res.status(409).json({ error: 'Chat ambíguo. Informe o ID exato.', candidates: chat.candidates });
+        }
+
+        const policy = checkSendPolicy(chat.name, chat.id._serialized);
+        if (!policy.allowed) return res.status(403).json({ error: policy.error });
+
+        if (SAFE_SEND_MODE === 'draft_only') {
+            return res.json({ success: true, dryRun: true, mode: 'draft_only', action: 'react', chatId: chat.id._serialized, messageId, emoji });
+        }
+
+        const msg = await encontrarMensagem(chat.id._serialized, messageId);
+        if (!msg) return res.status(404).json({ error: `Mensagem "${messageId}" não encontrada no chat.` });
+
+        await msg.react(emoji);
+        res.json({ success: true, chatId: chat.id._serialized, messageId, emoji });
+    } catch (err) {
+        res.status(500).json(formatError(err));
+    }
+});
+
+// 11. Editar mensagem própria
+app.post('/edit-message', async (req, res) => {
+    if (!isReady) return res.status(503).json({ error: 'WhatsApp ainda não está pronto.' });
+    if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({ error: 'Corpo JSON obrigatório.' });
+    }
+
+    try {
+        const { chat: chatQuery, messageId, text } = req.body;
+        if (typeof chatQuery !== 'string' || !chatQuery.trim() || typeof messageId !== 'string' || !messageId.trim() || typeof text !== 'string' || !text.trim()) {
+            return res.status(400).json({ error: 'Campos "chat", "messageId" e "text" são obrigatórios.' });
+        }
+
+        const chat = await encontrarChat(chatQuery, { strictForSend: true });
+        if (!chat) return res.status(404).json({ error: `Chat "${chatQuery}" não encontrado.` });
+        if (chat.ambiguous) {
+            return res.status(409).json({ error: 'Chat ambíguo. Informe o ID exato.', candidates: chat.candidates });
+        }
+
+        const policy = checkSendPolicy(chat.name, chat.id._serialized);
+        if (!policy.allowed) return res.status(403).json({ error: policy.error });
+
+        if (SAFE_SEND_MODE === 'draft_only') {
+            return res.json({ success: true, dryRun: true, mode: 'draft_only', action: 'edit', chatId: chat.id._serialized, messageId, text });
+        }
+
+        const msg = await encontrarMensagem(chat.id._serialized, messageId);
+        if (!msg) return res.status(404).json({ error: `Mensagem "${messageId}" não encontrada.` });
+        if (!msg.fromMe) return res.status(403).json({ error: 'Apenas mensagens enviadas por você podem ser editadas.' });
+
+        const edited = await msg.edit(text);
+        if (!edited) return res.status(400).json({ error: 'O WhatsApp recusou a edição desta mensagem (tempo limite ou tipo não suportado).' });
+        res.json({ success: true, chatId: chat.id._serialized, messageId, text });
+    } catch (err) {
+        res.status(500).json(formatError(err));
+    }
+});
+
+// 12. Apagar mensagem (localmente ou para todos)
+app.post('/delete-message', async (req, res) => {
+    if (!isReady) return res.status(503).json({ error: 'WhatsApp ainda não está pronto.' });
+    if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({ error: 'Corpo JSON obrigatório.' });
+    }
+
+    try {
+        const { chat: chatQuery, messageId, everyone = false } = req.body;
+        if (typeof chatQuery !== 'string' || !chatQuery.trim() || typeof messageId !== 'string' || !messageId.trim()) {
+            return res.status(400).json({ error: 'Campos "chat" e "messageId" são obrigatórios.' });
+        }
+        if (typeof everyone !== 'boolean') {
+            return res.status(400).json({ error: 'Campo "everyone" deve ser boolean.' });
+        }
+
+        const chat = await encontrarChat(chatQuery, { strictForSend: true });
+        if (!chat) return res.status(404).json({ error: `Chat "${chatQuery}" não encontrado.` });
+        if (chat.ambiguous) {
+            return res.status(409).json({ error: 'Chat ambíguo. Informe o ID exato.', candidates: chat.candidates });
+        }
+
+        const policy = checkSendPolicy(chat.name, chat.id._serialized);
+        if (!policy.allowed) return res.status(403).json({ error: policy.error });
+
+        if (SAFE_SEND_MODE === 'draft_only') {
+            return res.json({ success: true, dryRun: true, mode: 'draft_only', action: 'delete', chatId: chat.id._serialized, messageId, everyone });
+        }
+
+        const msg = await encontrarMensagem(chat.id._serialized, messageId);
+        if (!msg) return res.status(404).json({ error: `Mensagem "${messageId}" não encontrada.` });
+
+        await msg.delete(everyone);
+        res.json({ success: true, chatId: chat.id._serialized, messageId, requestedEveryone: everyone });
+    } catch (err) {
+        res.status(500).json(formatError(err));
+    }
+});
+
+// 13. Marcar conversa como lida
+app.post('/mark-read', async (req, res) => {
+    if (!isReady) return res.status(503).json({ error: 'WhatsApp ainda não está pronto.' });
+    if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({ error: 'Corpo JSON obrigatório.' });
+    }
+
+    try {
+        const { chat: chatQuery } = req.body;
+        if (typeof chatQuery !== 'string' || !chatQuery.trim()) {
+            return res.status(400).json({ error: 'Campo "chat" obrigatório.' });
+        }
+
+        const chatObj = await encontrarChat(chatQuery, { strictForSend: true });
+        if (!chatObj) return res.status(404).json({ error: `Chat "${chatQuery}" não encontrado.` });
+        if (chatObj.ambiguous) {
+            return res.status(409).json({ error: 'Chat ambíguo. Informe o ID exato.', candidates: chatObj.candidates });
+        }
+
+        const policy = checkSendPolicy(chatObj.name, chatObj.id._serialized);
+        if (!policy.allowed) return res.status(403).json({ error: policy.error });
+
+        if (SAFE_SEND_MODE === 'draft_only') {
+            return res.json({ success: true, dryRun: true, mode: 'draft_only', action: 'mark-read', chatName: chatObj.name, chatId: chatObj.id._serialized });
+        }
+
+        const chat = await client.getChatById(chatObj.id._serialized);
+        await chat.sendSeen();
+        res.json({ success: true, chatName: chatObj.name, chatId: chatObj.id._serialized });
     } catch (err) {
         res.status(500).json(formatError(err));
     }
@@ -1118,6 +1504,9 @@ async function shutdown(signal, exitCode = 0) {
 
     try {
         if (httpServer) {
+            if (typeof httpServer.closeIdleConnections === 'function') {
+                httpServer.closeIdleConnections();
+            }
             await new Promise((resolve) => httpServer.close(resolve));
         }
     } catch (e) {}

@@ -5,6 +5,20 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ---
 
+## [2.0.0] - 2026-12-20 — MCP Opcional, Novas Ações, Allowlist no Servidor e Rotinas
+
+### Adicionado
+- **Servidor MCP opcional (`Software/mcp-server.js`):** protocolo JSON-RPC 2.0 sobre `stdio` em Node.js puro (zero dependências extras) expondo 12 ferramentas tipadas para clientes MCP (Claude Desktop, Cursor, T3 Code etc.), mantendo CLI + Skill como modo principal leve.
+- **Instalador interativo (`Software/setup.js`):** cria `.env`, instala a pasta `Skill/` no diretório do agente escolhido e imprime o snippet JSON do MCP pronto.
+- **Novas ações do WhatsApp (`server.js`, `cli.js` e `mcp-server.js`):** criação/envio de enquetes (`poll`), reações com emoji (`react`), edição de mensagens próprias (`edit`), exclusão (`delete --everyone`) e marcação como lida (`mark-read`).
+- **Controles de envio no servidor (`server.js`):**
+  - `ENFORCE_ALLOWLIST=true` + `CONTACTS_FILE`: bloqueio técnico (`HTTP 403`) no servidor para contatos não cadastrados ou marcados com `autonomia: "nunca_responder"`.
+  - `SAFE_SEND_MODE=draft_only`: modo simulação (`dryRun: true`) para testar rotinas sem disparar mensagens reais.
+- **Transcrição integrada opcional (`download --transcribe`):** executa `TRANSCRIBE_BIN` / `TRANSCRIBE_ARGS` sem shell (`execFile`) para áudios `.ogg` baixados e devolve o texto no JSON.
+- **Guia de Rotinas Inteligentes (`Docs/ROTINAS.md`) e Guia MCP (`Docs/MCP_OPCIONAL.md`):** receitas prontas para briefing diário (lidas + não lidas + "deixadas passar"), copiloto paralelo (Modo Assistente vs. Modo Personificar) e integração automática com Google Calendar, Google Drive e tarefas.
+
+---
+
 ## [1.0.0] - 2026-12-20 — Lançamento Público
 
 Primeira versão pública higienizada, endurecida e pronta para uso com qualquer agente de IA.

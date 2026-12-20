@@ -28,7 +28,7 @@ const BASE_URL = (process.env.WHATSAPP_BRIDGE_URL || `http://127.0.0.1:${PORT}`)
 const TOKEN_FILE = path.join(__dirname, '.bridge_token');
 const REQUEST_TIMEOUT_MS = 60000;
 
-const BOOLEAN_FLAGS = new Set(['voice', 'asVoice', 'help']);
+const BOOLEAN_FLAGS = new Set(['voice', 'asVoice', 'help', 'transcribe', 'multi', 'everyone']);
 
 function resolveBridgeToken() {
     const envToken = (process.env.BRIDGE_TOKEN || '').trim();
@@ -53,7 +53,11 @@ function parseArgs() {
             if (eqIdx !== -1) {
                 const key = withoutPrefix.slice(0, eqIdx);
                 const val = withoutPrefix.slice(eqIdx + 1);
-                options[key] = val;
+                if (BOOLEAN_FLAGS.has(key)) {
+                    options[key] = val === 'true';
+                } else {
+                    options[key] = val;
+                }
                 continue;
             }
 
@@ -94,7 +98,7 @@ function isConnRefused(err) {
     return false;
 }
 
-async function apiRequest(endpoint, method = 'GET', body = null) {
+async function apiRequest(endpoint, method = 'GET', body = null, timeoutMs = REQUEST_TIMEOUT_MS) {
     try {
         const url = `${BASE_URL}${endpoint}`;
         const token = resolveBridgeToken();
@@ -106,7 +110,7 @@ async function apiRequest(endpoint, method = 'GET', body = null) {
         const config = {
             method,
             headers,
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+            signal: AbortSignal.timeout(timeoutMs)
         };
         if (body) {
             config.body = JSON.stringify(body);
@@ -156,8 +160,8 @@ Comandos do WhatsApp Agent Bridge CLI (${BASE_URL}):
   node cli.js messages --chat "NomeOuID" [--limit 50] [--search "termo"]
       Lê as últimas mensagens de uma conversa (use "me" para o chat consigo mesmo).
 
-  node cli.js download --chat "NomeOuID" --target "./destino" [--types audio,image,video,document] [--limit 50] [--search "palavra"] [--includeText false]
-      Baixa mídias sob demanda e exporta historico_mensagens.txt para a pasta informada.
+  node cli.js download --chat "NomeOuID" --target "./destino" [--types audio,image,video,document] [--limit 50] [--search "palavra"] [--includeText false] [--transcribe]
+      Baixa mídias sob demanda, exporta historico_mensagens.txt e (opcional) transcreve áudios com TRANSCRIBE_BIN.
 
   node cli.js send --to "IDouNomeUnico" --text "Mensagem" [--replyTo MESSAGE_ID]
       Envia uma mensagem de texto (retorna código 2 + lista de candidatos se o destinatário for ambíguo).
@@ -165,8 +169,23 @@ Comandos do WhatsApp Agent Bridge CLI (${BASE_URL}):
   node cli.js send-media --to "IDouNomeUnico" --file "./arquivo.ogg" [--caption "Legenda"] [--voice]
       Envia arquivo, imagem, vídeo ou áudio (use --voice para enviar como nota de voz PTT).
 
-  node cli.js summary
-      Gera o resumo JSON das conversas ativas nas últimas 24 horas e mensagens não lidas.
+  node cli.js poll --to "IDouNomeUnico" --question "Pergunta?" --options "Opcao 1,Opcao 2" [--multi]
+      Cria e envia uma enquete para um contato ou grupo.
+
+  node cli.js react --chat "IDouNomeUnico" --messageId "MESSAGE_ID" --emoji "👍"
+      Reage a uma mensagem específica com emoji (use "" para remover reação).
+
+  node cli.js edit --chat "IDouNomeUnico" --messageId "MESSAGE_ID" --text "Novo texto"
+      Edita uma mensagem enviada por você.
+
+  node cli.js delete --chat "IDouNomeUnico" --messageId "MESSAGE_ID" [--everyone]
+      Apaga uma mensagem (use --everyone para apagar para todos).
+
+  node cli.js mark-read --chat "IDouNomeUnico"
+      Marca uma conversa como lida.
+
+  node cli.js summary [--hours 24]
+      Gera o resumo JSON das conversas ativas nas últimas N horas (padrão 24h, máx 168h) e mensagens não lidas.
 `);
 }
 
@@ -225,6 +244,7 @@ async function main() {
             const limit = parseInt(options.limit || '50', 10);
             const search = options.search || null;
             const includeText = options.includeText !== 'false';
+            const transcribe = options.transcribe === true;
 
             const payload = {
                 chat,
@@ -232,10 +252,11 @@ async function main() {
                 types,
                 limit,
                 search,
-                includeText
+                includeText,
+                transcribe
             };
 
-            const data = await apiRequest('/download', 'POST', payload);
+            const data = await apiRequest('/download', 'POST', payload, transcribe ? 180000 : REQUEST_TIMEOUT_MS);
             console.log(JSON.stringify(data, null, 2));
             break;
         }
@@ -278,8 +299,88 @@ async function main() {
             break;
         }
 
+        case 'poll': {
+            const to = options.to || options.chat || options._extra;
+            const question = options.question || options.q;
+            const rawOpts = options.options || '';
+            const pollOptions = String(rawOpts).split(',').map((s) => s.trim()).filter(Boolean);
+            const allowMultipleAnswers = options.multi === true;
+
+            if (!to || !question || pollOptions.length < 2) {
+                console.error('Uso: node cli.js poll --to "IDouNomeUnico" --question "Pergunta?" --options "A,B,C" [--multi]');
+                process.exit(1);
+            }
+
+            const data = await apiRequest('/send-poll', 'POST', {
+                to,
+                question,
+                options: pollOptions,
+                allowMultipleAnswers
+            });
+            console.log(JSON.stringify(data, null, 2));
+            break;
+        }
+
+        case 'react': {
+            const chat = options.chat || options.to || options._extra;
+            const messageId = options.messageId || options.id;
+            const emoji = options.emoji !== undefined ? String(options.emoji) : undefined;
+
+            if (!chat || !messageId || emoji === undefined) {
+                console.error('Uso: node cli.js react --chat "IDouNomeUnico" --messageId "ID" --emoji "👍"');
+                process.exit(1);
+            }
+
+            const data = await apiRequest('/react', 'POST', { chat, messageId, emoji });
+            console.log(JSON.stringify(data, null, 2));
+            break;
+        }
+
+        case 'edit': {
+            const chat = options.chat || options.to || options._extra;
+            const messageId = options.messageId || options.id;
+            const text = options.text || options.msg;
+
+            if (!chat || !messageId || !text) {
+                console.error('Uso: node cli.js edit --chat "IDouNomeUnico" --messageId "ID" --text "Novo texto"');
+                process.exit(1);
+            }
+
+            const data = await apiRequest('/edit-message', 'POST', { chat, messageId, text });
+            console.log(JSON.stringify(data, null, 2));
+            break;
+        }
+
+        case 'delete': {
+            const chat = options.chat || options.to || options._extra;
+            const messageId = options.messageId || options.id;
+            const everyone = options.everyone === true;
+
+            if (!chat || !messageId) {
+                console.error('Uso: node cli.js delete --chat "IDouNomeUnico" --messageId "ID" [--everyone]');
+                process.exit(1);
+            }
+
+            const data = await apiRequest('/delete-message', 'POST', { chat, messageId, everyone });
+            console.log(JSON.stringify(data, null, 2));
+            break;
+        }
+
+        case 'mark-read': {
+            const chat = options.chat || options.to || options._extra;
+            if (!chat) {
+                console.error('Uso: node cli.js mark-read --chat "IDouNomeUnico"');
+                process.exit(1);
+            }
+
+            const data = await apiRequest('/mark-read', 'POST', { chat });
+            console.log(JSON.stringify(data, null, 2));
+            break;
+        }
+
         case 'summary': {
-            const data = await apiRequest('/daily-summary');
+            const hours = options.hours || '24';
+            const data = await apiRequest(`/daily-summary?hours=${encodeURIComponent(hours)}`);
             console.log(JSON.stringify(data, null, 2));
             break;
         }
