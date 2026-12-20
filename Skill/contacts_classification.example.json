@@ -38,6 +38,7 @@
       "email": "ana.silva@exemplo.com",
       "emails": ["ana.silva@exemplo.com"],
       "tom_padrao": "direto_colaborativo",
+      "modo_identidade": "personificar",
       "tons_contextuais": {
         "trabalho": "Objetivo, parceiro, focado em decisões e prazos",
         "informal": "Leve e descontraído"
@@ -75,6 +76,7 @@
       "email": "beatriz.costa@universidade.exemplo.br",
       "emails": ["beatriz.costa@universidade.exemplo.br"],
       "tom_padrao": "formal_respeitoso",
+      "modo_identidade": "assistente",
       "tons_contextuais": {
         "institucional": "Cordial, formal, objetivo e agradecido"
       },

@@ -105,6 +105,9 @@ No primeiro uso, a skill conduz um **onboarding interativo** para catalogar seus
 - **Núcleos e hierarquia:** empresa/equipe, projetos, parceiros acadêmicos/institucionais, família e amigos;
 - **Categorias e ciclo de vida:** `ativo`, `desligado`, `candidato` ou `arquivado` (além da flag `ignorar_no_resumo` para spam/grupos silenciados);
 - **Tons contextuais:** o agente adapta automaticamente o estilo de escrita conforme a pessoa e o assunto;
+- **Dois modos de identidade (`modo_identidade`):**
+  - **Modo Assistente (`assistente`):** apresenta-se de forma transparente como assistente/bot de IA do usuário (ideal para automações, agendamentos, envios rápidos e clareza com contatos);
+  - **Modo Personificar (`personificar`):** escreve em primeira pessoa no seu tom natural para acelerar respostas do dia a dia sob sua revisão;
 - **Política de autonomia por contato:** `confirmar_sempre` (padrão), `permitido_regra` ou `nunca_responder`.
 
 Veja o modelo completo com dados fictícios em [`Skill/contacts_classification.example.json`](Skill/contacts_classification.example.json).

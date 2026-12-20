@@ -108,6 +108,9 @@ On first use, the skill runs an **interactive onboarding** to catalog your frequ
 - **Nuclei & hierarchy:** work/team, projects, academic/institutional partners, family, and friends;
 - **Categories & lifecycle status:** `ativo`, `desligado`, `candidato`, or `arquivado` (plus `ignorar_no_resumo` for spam/muted chats);
 - **Contextual tones:** the agent adapts its writing style automatically to the person and topic;
+- **Two identity modes (`modo_identidade`):**
+  - **Assistant Mode (`assistente`):** transparently introduces itself as the user's AI assistant/bot (ideal for automated replies, scheduling, and transparent handoffs);
+  - **Impersonate / Ghostwriter Mode (`personificar`):** writes in first person matching your natural tone to speed up everyday replies under your review;
 - **Per-contact autonomy policy:** `confirmar_sempre` (default), `permitido_regra`, or `nunca_responder`.
 
 See the fictional template in [`Skill/contacts_classification.example.json`](Skill/contacts_classification.example.json).
