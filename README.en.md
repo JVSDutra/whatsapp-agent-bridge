@@ -4,7 +4,7 @@
 
 **Connect any AI agent to your personal WhatsApp — local-first, on-demand, and human-in-the-loop.**
 
-[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Agent-Agnostic Skill](https://img.shields.io/badge/Agent_Skill-Agnostic-6f42c1)](Skill/SKILL.md)
 [![Optional MCP](https://img.shields.io/badge/MCP-Optional_Stdio_Server-0ea5e9)](Docs/MCP_OPCIONAL.md)
@@ -42,7 +42,7 @@ flowchart LR
 ## 3-Step Quickstart
 
 ### 1. Install and start the Bridge
-*(Requires Node.js 20+; minimal Linux environments may need standard Chromium libraries.)*
+*(Requires Node.js 22.12+; minimal Linux environments may need standard Chromium libraries.)*
 
 ```bash
 git clone https://github.com/JVSDutra/whatsapp-agent-bridge.git
