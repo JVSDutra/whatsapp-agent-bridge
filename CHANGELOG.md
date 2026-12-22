@@ -5,6 +5,16 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ---
 
+## [Não lançado]
+
+### Segurança
+- `overrides` em `Software/package.json` para dependências transitivas do `whatsapp-web.js` com alertas no `npm audit`: `puppeteer` ^26.3.0, `unzipper` ^0.12.5 e `glob` ^14.0.9.
+
+### Alterado
+- Node.js mínimo passa de 20 para **22.12** (exigência do `puppeteer` 26, que é ESM).
+
+---
+
 ## [2.0.1] - 2026-12-20 — Correções de Produção Pós-Teste Real
 
 ### Corrigido

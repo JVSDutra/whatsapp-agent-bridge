@@ -6,7 +6,7 @@ Este guia cobre a instalação completa do **WhatsApp Agent Bridge** no Windows,
 
 ## 1. Pré-requisitos
 
-- **Node.js 20 ou superior** (`node -v`) — necessário porque `cli.js` utiliza `fetch` e `AbortSignal.timeout` nativos.
+- **Node.js 22.12 ou superior** (`node -v`) — necessário porque `cli.js` utiliza `fetch` e `AbortSignal.timeout` nativos.
 - **WhatsApp instalado no celular** com a opção **Aparelhos conectados** disponível.
 - **Linux (se aplicável):** ambientes mínimos/headless podem exigir bibliotecas do Chromium (`libnss3`, `libatk1.0-0`, `libgbm1`, `libasound2` etc.).
 

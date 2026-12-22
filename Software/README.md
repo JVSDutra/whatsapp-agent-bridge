@@ -3,7 +3,7 @@
 Esta pasta contém o servidor local (`server.js`), a CLI (`cli.js`), o servidor **MCP opcional** (`mcp-server.js`), o **instalador interativo** (`setup.js`) e os scripts de inicialização (`start.bat` e `start.sh`).
 
 ## Requisitos
-- **Node.js 20+** (versão com suporte ativo e `fetch` + `AbortSignal.timeout` nativos).
+- **Node.js 22.12+** (versão com suporte ativo e `fetch` + `AbortSignal.timeout` nativos).
 - **Google Chrome ou Chromium** (baixado automaticamente pelo Puppeteer ou configurado via `CHROME_EXECUTABLE_PATH`).
 
 ## Instalação rápida
