@@ -5,6 +5,18 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ---
 
+## [2.1.0] - 2026-12-23 — Leitura de Histórico Antigo
+
+### Corrigido
+- **`messages --limit N` devolvia menos do que o pedido:** o WhatsApp Web carrega cerca de 50 mensagens por página e o servidor pedia só uma. Agora ele repete até atingir o limite ou o fim do histórico disponível.
+
+### Alterado
+- Teto de `/messages` (CLI e MCP) de 500 para 5000 mensagens. `/download` e o chat consigo mesmo via `/self-messages` continuam em 500.
+
+> Em versões anteriores, repita a mesma chamada: cada uma carrega mais uma página, até o teto de 500.
+
+---
+
 ## [2.0.1] - 2026-12-20 — Correções de Produção Pós-Teste Real
 
 ### Corrigido

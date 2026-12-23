@@ -22,7 +22,7 @@ No primeiro uso, escaneie o **QR Code** exibido no terminal em **WhatsApp > Apar
 | :--- | :--- | :--- |
 | `status` | Verifica estado do servidor e sessão | `node cli.js status` |
 | `chats` | Lista ou pesquisa conversas e grupos | `node cli.js chats "Projeto" --limit 20` |
-| `messages` | Lê as últimas mensagens (`me` = chat consigo mesmo) | `node cli.js messages --chat "Ana" --limit 30` |
+| `messages` | Lê as últimas mensagens, até 5000 por chamada (`me` = chat consigo mesmo) | `node cli.js messages --chat "Ana" --limit 30` |
 | `download` | Baixa mídias + `historico_mensagens.txt` + transcrição opcional (`--transcribe`) | `node cli.js download --chat "Ana" --target "./downloads" --types audio --transcribe` |
 | `send` | Envia texto ou resposta citada (recusa destinatário ambíguo `409`) | `node cli.js send --to "5511999999999@c.us" --text "Combinado!"` |
 | `send-media` | Envia arquivo, foto, vídeo ou nota de voz PTT (`--voice`) | `node cli.js send-media --to "5511999999999@c.us" --file "./nota.ogg" --voice` |

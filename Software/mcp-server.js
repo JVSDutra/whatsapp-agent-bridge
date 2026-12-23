@@ -101,7 +101,7 @@ const TOOLS = [
             required: ['chat'],
             properties: {
                 chat: { type: 'string', description: 'ID exato (@c.us/@g.us), nome ou "me".' },
-                limit: { type: 'integer', minimum: 1, maximum: 500, default: 30 },
+                limit: { type: 'integer', minimum: 1, maximum: 5000, default: 30 },
                 search: { type: 'string', description: 'Filtro textual opcional.' }
             }
         }
@@ -343,7 +343,7 @@ rl.on('line', async (line) => {
                     capabilities: { tools: {} },
                     serverInfo: {
                         name: 'whatsapp-agent-bridge',
-                        version: '2.0.1'
+                        version: '2.1.0'
                     }
                 }
             });
