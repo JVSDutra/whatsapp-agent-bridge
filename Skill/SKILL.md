@@ -89,6 +89,9 @@ node "$WHATSAPP_BRIDGE_DIR/cli.js" chats "NomeOuGrupo" --limit 25
 # 2. Ler mensagens recentes (use "me" para o chat consigo mesmo)
 node "$WHATSAPP_BRIDGE_DIR/cli.js" messages --chat "NomeOuID" --limit 30
 node "$WHATSAPP_BRIDGE_DIR/cli.js" messages --chat "Projeto" --limit 50 --search "prazo"
+# Histórico antigo: aumente o --limit (até 5000) e confira a data da primeira mensagem devolvida.
+# O --search filtra só dentro do --limit, então suba o limite antes de concluir que algo não existe.
+node "$WHATSAPP_BRIDGE_DIR/cli.js" messages --chat "NomeOuID" --limit 1500
 
 # 3. Baixar mídias sob demanda + exportar historico_mensagens.txt
 node "$WHATSAPP_BRIDGE_DIR/cli.js" download --chat "NomeOuID" --target "./downloads/audios" --types audio --limit 20

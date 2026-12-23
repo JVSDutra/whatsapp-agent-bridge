@@ -527,12 +527,18 @@ async function buscarMensagensChat(chatId, limit = 20) {
         }
         if (!chat) return [];
 
+        // Cada loadEarlierMsgs traz só uma página (~50); repete até atingir o limite ou acabar o histórico.
+        const lerMsgs = () => (chat.msgs ? chat.msgs.getModelsArray() : []);
+        const contar = () => lerMsgs().filter((m) => !m.isNotification).length;
         try {
-            await window.require('WAWebChatLoadMessages').loadEarlierMsgs({ chat });
+            while (contar() < lim) {
+                const antes = lerMsgs().length;
+                await window.require('WAWebChatLoadMessages').loadEarlierMsgs({ chat });
+                if (lerMsgs().length <= antes) break;
+            }
         } catch (e) {}
 
-        const allMsgs = chat.msgs ? chat.msgs.getModelsArray() : [];
-        const msgsFiltradas = allMsgs.filter((m) => !m.isNotification);
+        const msgsFiltradas = lerMsgs().filter((m) => !m.isNotification);
         const sliced = msgsFiltradas.slice(-lim);
 
         return sliced.map((m) => {
@@ -719,7 +725,7 @@ app.get('/messages', async (req, res) => {
     try {
         const chatQuery = typeof req.query.chat === 'string' ? req.query.chat : '';
         const search = typeof req.query.search === 'string' ? req.query.search : '';
-        const limit = clampLimit(req.query.limit, 50, 500);
+        const limit = clampLimit(req.query.limit, 50, 5000);
         if (!chatQuery) return res.status(400).json({ error: 'Parâmetro "chat" obrigatório.' });
 
         const chat = await encontrarChat(chatQuery);
